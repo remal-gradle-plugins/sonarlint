@@ -104,5 +104,9 @@ out/
 bin/
 !**/src/**/bin/
 
+# dotenv:
+.env
+.env.*
+
 # Remal Gradle plugins:
 /gradle-ci.properties
