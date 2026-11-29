@@ -43,6 +43,7 @@ import org.sonarsource.sonarlint.core.analysis.api.AnalysisConfiguration;
 import org.sonarsource.sonarlint.core.analysis.api.ClientInputFile;
 import org.sonarsource.sonarlint.core.analysis.container.module.ModuleContainer;
 import org.sonarsource.sonarlint.core.commons.log.SonarLintLogger;
+import org.sonarsource.sonarlint.core.commons.tracing.Trace;
 
 @RequiredArgsConstructor
 public class SonarLintAnalyzerDefault implements SonarLintAnalyzer {
@@ -141,12 +142,19 @@ public class SonarLintAnalyzerDefault implements SonarLintAnalyzer {
                     synchronized (moduleRegistryMutex) {
                         moduleContainer = requireNonNull(moduleRegistry.getContainerFor(registryModuleId));
                     }
-                    moduleContainer.analyze(
-                        analysisConfiguration,
-                        issueListener,
-                        SIMPLE_PROGRESS_MONITOR,
-                        null
-                    );
+                    var trace = Trace.begin(registryModuleId, "analyze");
+                    try {
+                        moduleContainer.analyze(
+                            analysisConfiguration,
+                            issueListener,
+                            SIMPLE_PROGRESS_MONITOR,
+                            trace
+                        );
+                        trace.finishSuccessfully();
+                    } catch (Throwable e) {
+                        trace.finishExceptionally(e);
+                        throw e;
+                    }
 
                 } finally {
                     synchronized (moduleRegistryMutex) {
