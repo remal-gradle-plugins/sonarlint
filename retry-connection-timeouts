@@ -9,6 +9,7 @@ NO_COLOR=$'\033[0m'
 
 RETRY_PATTERNS=(
   "connect timed out"
+  "Read timed out"
   "Connect Timeout Error"
   "Could not install Gradle distribution from"
   "Timeout has been exceeded"
@@ -16,6 +17,7 @@ RETRY_PATTERNS=(
   "Could not get resource"
   "Could not resolve all files for configuration"
   "Received status code 429 from server"
+  "returned 429 status code"
   "Received status code 50"
   "Server returned HTTP response code: 50"
   "ArtifactNotFoundException: Could not find gradle-api"
@@ -31,16 +33,18 @@ printf -v CMD '%q ' "$@"
 for ((ATTEMPT = 1; ATTEMPT <= MAX_ATTEMPTS; ATTEMPT++)); do
     if (( ATTEMPT > 1 )); then
         printf '\n%sWaiting %s seconds before attempt #%s...%s\n\n' \
-            "$HIGHLIGHT_COLOR" "$DELAY_INTERVAL" "$ATTEMPT" "$NO_COLOR"
-        sleep "$DELAY_INTERVAL"
+            "${HIGHLIGHT_COLOR}" "${DELAY_INTERVAL}" "${ATTEMPT}" "${NO_COLOR}"
+        sleep "${DELAY_INTERVAL}"
     fi
 
     LOGFILE=$(mktemp)
-    LOGFILES+=("$LOGFILE")
+    LOGFILES+=("${LOGFILE}")
 
-    echo "::debug::Executing ${CMD}command and storing its output to log file $LOGFILE"
+    echo "::debug::Executing ${CMD}command and storing its output to log file ${LOGFILE}"
 
-    "$@" 2>&1 | tee "$LOGFILE"
+    # Result is intentionally read from PIPESTATUS below, not from the pipeline's exit code
+    # shellcheck disable=SC2312
+    "$@" 2>&1 | tee "${LOGFILE}"
     RESULT="${PIPESTATUS[0]}"
 
     if (( RESULT == 0 )); then
@@ -49,17 +53,17 @@ for ((ATTEMPT = 1; ATTEMPT <= MAX_ATTEMPTS; ATTEMPT++)); do
 
     RETRY_REASON=
     for STR in "${RETRY_PATTERNS[@]}"; do
-        if grep -Fqi -- "$STR" "$LOGFILE"; then
-            RETRY_REASON="$STR"
+        if grep -Fqi -- "${STR}" "${LOGFILE}"; then
+            RETRY_REASON="${STR}"
             break
         fi
     done
 
-    if [[ -n "$RETRY_REASON" ]]; then
-        echo "::warning::'$RETRY_REASON' found in command log file $LOGFILE"
+    if [[ -n "${RETRY_REASON}" ]]; then
+        echo "::warning::'${RETRY_REASON}' found in command log file ${LOGFILE}"
     else
         break
     fi
 done
 
-exit "$RESULT"
+exit "${RESULT}"

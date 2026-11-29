@@ -1,0 +1,43 @@
+name: bot-pr-duplicates
+
+on:
+  pull_request: { }
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: bot-pr-duplicates-${{github.ref}}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: >-
+      ${{
+        github.event.pull_request.user.login == 'renovate[bot]'
+        || github.event.pull_request.user.login == 'dependabot[bot]'
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    # The third PR with the same title in the window means the update keeps
+    # failing to land: merges clobbered each other, or an earlier PR was closed
+    # by hand. One repetition can be innocent, two need human eyes, so fail.
+    # Bot-superseded PRs carry a " - autoclosed" title suffix; it is stripped
+    # before comparing, since a superseded-then-reappeared update is loop
+    # evidence, not noise.
+    - name: Fail on repeated update PR titles
+      env:
+        PR_TITLE: ${{github.event.pull_request.title}}
+        GH_TOKEN: ${{github.token}}
+      run: |
+        SINCE=$(date --utc --date='7 days ago' +%Y-%m-%d)
+        DUPLICATES=$(gh pr list --state all --search "created:>=${SINCE}" --limit 100 --json number,title \
+          | jq --arg title "${PR_TITLE}" '[.[] | select(.title | sub(" - autoclosed$"; "") == $title)]')
+        COUNT=$(jq length <<<"${DUPLICATES}")
+        echo "Same-title PRs in the last 7 days: ${COUNT}"
+        if [[ "${COUNT}" -ge 3 ]]; then
+          echo "This is at least the 3rd PR with this title in the last 7 days:"
+          jq -r '.[] | "#\(.number) \(.title)"' <<<"${DUPLICATES}"
+          exit 1
+        fi
