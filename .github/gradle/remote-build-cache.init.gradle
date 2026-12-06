@@ -28,9 +28,9 @@ if (System.getenv('CI') != 'true'
     return
 }
 
-def remoteBuildCacheEndpoint = 'https://s3.us-east-va.io.cloud.ovh.us'
-def remoteBuildCacheBucket = 'remal-gradle-build-cache'
-def remoteBuildCachePrefix = "repos/${System.getenv('GITHUB_REPOSITORY')}/"
+String remoteBuildCacheEndpoint = 'https://s3.us-east-va.io.cloud.ovh.us'
+String remoteBuildCacheBucket = 'remal-gradle-build-cache'
+String remoteBuildCachePrefix = "repos/${System.getenv('GITHUB_REPOSITORY')}/"
 
 gradle.settingsEvaluated { settings ->
     logger.lifecycle("Remote build cache at ${remoteBuildCacheEndpoint}, bucket ${remoteBuildCacheBucket}, prefix ${remoteBuildCachePrefix}, push enabled")
