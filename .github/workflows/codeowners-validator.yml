@@ -25,11 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v7
-      with:
-        fetch-depth: 1
-
     - name: Get repository owner type
       id: owner-type
       env:
@@ -47,6 +42,12 @@ jobs:
         scopes: |
           contents: read
           ${{steps.owner-type.outputs.owner-type == 'organization' && 'members:read' || ''}}
+
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        token: ${{steps.get-token.outputs.token}}
+        persist-credentials: false
 
     - name: CODEOWNERS validation
       if: ${{steps.owner-type.outputs.owner-type != 'organization'}}
