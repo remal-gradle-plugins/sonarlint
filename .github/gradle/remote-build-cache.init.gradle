@@ -1,0 +1,51 @@
+// Enables the remote build cache on CI when credentials are present.
+// Installed into ~/.gradle/init.d/ by CI workflows; no-ops locally or when
+// the secrets are absent (any repo outside the remal-gradle-plugins org).
+initscript {
+    repositories {
+        if (System.getenv('CI') == 'true') {
+            maven {
+                name = 'googleMavenCentralMirror'
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+                mavenContent { releasesOnly() }
+            }
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.github.burrunan.s3-build-cache:com.github.burrunan.s3-build-cache.gradle.plugin:1.9.12'
+    }
+}
+
+import com.github.burrunan.s3cache.AwsS3BuildCache
+import com.github.burrunan.s3cache.internal.AwsS3BuildCacheServiceFactory
+
+if (System.getenv('CI') != 'true'
+    || !System.getenv('BUILD_CACHE_ACCESS_KEY_ID')
+    || !System.getenv('BUILD_CACHE_SECRET_KEY')
+) {
+    return
+}
+
+def remoteBuildCacheEndpoint = 'https://s3.us-east-va.io.cloud.ovh.us'
+def remoteBuildCacheBucket = 'remal-gradle-build-cache'
+def remoteBuildCachePrefix = "repos/${System.getenv('GITHUB_REPOSITORY')}/"
+
+gradle.settingsEvaluated { settings ->
+    logger.lifecycle("Remote build cache at ${remoteBuildCacheEndpoint}, bucket ${remoteBuildCacheBucket}, prefix ${remoteBuildCachePrefix}, push enabled")
+    settings.buildCache {
+        registerBuildCacheService(AwsS3BuildCache, AwsS3BuildCacheServiceFactory)
+        remote(AwsS3BuildCache) {
+            region = 'us-east-va'
+            bucket = remoteBuildCacheBucket
+            endpoint = remoteBuildCacheEndpoint
+            prefix = remoteBuildCachePrefix
+            awsAccessKeyId = System.getenv('BUILD_CACHE_ACCESS_KEY_ID')
+            awsSecretKey = System.getenv('BUILD_CACHE_SECRET_KEY')
+            // OVH rejects the legacy REDUCED_REDUNDANCY storage class that the plugin uses by default.
+            reducedRedundancy = false
+            push = true
+        }
+    }
+}

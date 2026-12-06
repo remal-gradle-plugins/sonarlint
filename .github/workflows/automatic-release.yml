@@ -39,6 +39,9 @@ on:
         - 'true'
         - 'false'
 
+permissions:
+  id-token: write
+
 defaults:
   run:
     shell: bash
@@ -46,15 +49,26 @@ defaults:
 jobs:
   automatic-release:
     name: Automatic release
+    if: ${{github.repository_owner == 'remal-gradle-plugins'}}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency: automatic-release
     steps:
+    - name: Get GitHub Token
+      id: get-token
+      uses: remal/github-repository-token-issuer@v1
+      with:
+        scopes: |
+          contents: write
+          actions: read
+          checks: read
+          pull_requests: read
+
     - name: Automatic release
       uses: remal-github-actions/automatic-release@v1
       with:
         dryRun: ${{inputs.dryRun}}
-        githubToken: ${{secrets.PUSH_BACK_TOKEN}}
+        githubToken: ${{steps.get-token.outputs.token}}
         versionIncrementMode: ${{inputs.versionIncrementMode || 'patch'}}
         versionTagPrefix: 'v'
         expectedFilesToChange: |

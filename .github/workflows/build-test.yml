@@ -54,6 +54,8 @@ jobs:
       GITHUB_ACTIONS_JOB: ${{github.job}}
       GITHUB_ACTIONS_JOB_INDEX: ${{inputs.strategy-job-index}}
       GITHUB_ACTIONS_JOB_TOTAL: ${{inputs.strategy-job-total}}
+      BUILD_CACHE_ACCESS_KEY_ID: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_ACCESS}}
+      BUILD_CACHE_SECRET_KEY: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_SECRET}}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -119,6 +121,11 @@ jobs:
         workflow-job-context: ${{inputs.job-matrix-json}}
         cache-read-only: ${{inputs.os == 'ubuntu' || github.ref != 'refs/heads/main'}}
         add-job-summary: never
+
+    - name: Install remote build cache init script
+      run: |
+        mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
+        cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
 
     - name: Restore Gradle build cache
       id: restore-gradle-build-cache

@@ -26,6 +26,7 @@ permissions:
   contents: write
   actions: write
   checks: read
+  id-token: write
 
 concurrency:
   group: build-${{github.ref}}
@@ -65,6 +66,9 @@ jobs:
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      BUILD_CACHE_ACCESS_KEY_ID: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_ACCESS}}
+      BUILD_CACHE_SECRET_KEY: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_SECRET}}
     steps:
     - name: Fail if fail-build label is present
       if: ${{github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'fail-build')}}
@@ -95,6 +99,11 @@ jobs:
       uses: gradle/actions/setup-gradle@v6
       with:
         add-job-summary: never
+
+    - name: Install remote build cache init script
+      run: |
+        mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
+        cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
 
     - name: Download dependencies
       run: |
@@ -145,6 +154,7 @@ jobs:
               || name.startsWith('JAVA_HOME')
               || name.startsWith('GRADLE_BUILD_ACTION_')
               || name.startsWith('DEVELOCITY_INJECTION_')
+              || name.startsWith('BUILD_CACHE_')
               || name === 'GRADLE_ACTION_ID'
               || name === 'GRADLE_USER_HOME'
               || name === 'MAVEN_ARGS'
@@ -261,9 +271,12 @@ jobs:
   push-back:
     if: >-
       ${{
-        (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        || github.event_name == 'schedule'
-        || github.event_name == 'workflow_dispatch'
+        github.repository_owner == 'remal-gradle-plugins'
+        && (
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
+          || github.event_name == 'schedule'
+          || github.event_name == 'workflow_dispatch'
+        )
       }}
     needs:
     - cross-versions-tests-success
@@ -275,12 +288,18 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
-      GITHUB_ACTIONS_TOKEN: ${{secrets.PUSH_BACK_TOKEN}}
     steps:
+    - name: Get GitHub Token
+      id: get-token
+      uses: remal/github-repository-token-issuer@v1
+      with:
+        scopes: |
+          contents: write
+
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
-        token: ${{secrets.PUSH_BACK_TOKEN}}
+        token: ${{steps.get-token.outputs.token}}
         submodules: recursive
         fetch-depth: 1
 
@@ -399,8 +418,14 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
-      PUSH_BACK_TOKEN: ${{secrets.PUSH_BACK_TOKEN}}
     steps:
+    - name: Get GitHub Token
+      id: get-token
+      uses: remal/github-repository-token-issuer@v1
+      with:
+        scopes: |
+          contents: write
+
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
@@ -448,9 +473,8 @@ jobs:
         ./gradlew-retry-connection-timeouts publishPlugins "-Pgradle.publish.key=${PLUGINS_PORTAL_KEY}" "-Pgradle.publish.secret=${PLUGINS_PORTAL_SECRET}"
 
     - name: Push back published versions
-      if: ${{env.PUSH_BACK_TOKEN}}
       env:
-        GITHUB_ACTIONS_TOKEN: ${{env.PUSH_BACK_TOKEN}}
+        GITHUB_ACTIONS_TOKEN: ${{steps.get-token.outputs.token}}
       run: |
         ./gradlew-retry-connection-timeouts pushBackPublishedVersions
 
@@ -478,8 +502,14 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
-      PUSH_BACK_TOKEN: ${{secrets.PUSH_BACK_TOKEN}}
     steps:
+    - name: Get GitHub Token
+      id: get-token
+      uses: remal/github-repository-token-issuer@v1
+      with:
+        scopes: |
+          contents: write
+
     - name: Checkout repository
       uses: actions/checkout@v7
       with:
@@ -532,8 +562,7 @@ jobs:
         ./gradlew-retry-connection-timeouts publishToSonatype closeAndReleaseSonatypeStagingRepository "-PsonatypeUsername=${OSS_USER}" "-PsonatypePassword=${OSS_PASSWORD}" "-Psigning.key=${SIGNING_SECRET_KEY_RING}" "-Psigning.password=${SIGNING_PASSWORD}"
 
     - name: Push back published versions
-      if: ${{env.PUSH_BACK_TOKEN}}
       env:
-        GITHUB_ACTIONS_TOKEN: ${{env.PUSH_BACK_TOKEN}}
+        GITHUB_ACTIONS_TOKEN: ${{steps.get-token.outputs.token}}
       run: |
         ./gradlew-retry-connection-timeouts pushBackPublishedVersions
