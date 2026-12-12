@@ -40,6 +40,8 @@ jobs:
       with:
         submodules: recursive
         fetch-depth: 2
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
     - name: Validate Gradle Wrapper
       uses: Wandalen/wretry.action@v3.8.0
       with:
