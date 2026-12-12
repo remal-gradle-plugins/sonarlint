@@ -1,0 +1,66 @@
+name: 'Rerun Maven Central 429 failures'
+
+on:
+  workflow_run:
+    types: ['completed']
+    workflows: ['build']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'build run ID to inspect'
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  rerun:
+    if: ${{github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_REPO: ${{github.repository}}
+      GH_TOKEN: ${{github.token}}
+      RUN_ID: ${{github.event.workflow_run.id || inputs.run_id}}
+    steps:
+    - name: Rerun jobs that hit Maven Central 429
+      run: |
+        run_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" --jq '.run_attempt')"
+        echo "Inspecting run https://github.com/${GH_REPO}/actions/runs/${RUN_ID}"
+        echo "Current run attempt: ${run_attempt}"
+        if [[ "${run_attempt}" -ge 3 ]]; then
+          echo "Run is already at attempt ${run_attempt}; stopping automatic reruns"
+          exit 0
+        fi
+
+        failed_jobs="$(gh api --paginate "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" \
+          --jq '.jobs[] | select(.conclusion == "failure") | [.id, .name, (.check_run_url | split("/") | last)] | @tsv')"
+
+        if [[ -z "${failed_jobs}" ]]; then
+          echo "No failed jobs found; nothing to rerun"
+          exit 0
+        fi
+
+        central_429=0
+        while IFS=$'\t' read -r job_id job_name check_run_id; do
+          hit="$(gh api --paginate "repos/${GH_REPO}/check-runs/${check_run_id}/annotations?per_page=100" \
+            --jq '[.[] | select(.annotation_level == "failure" and .message == "https://repo.maven.apache.org")] | any')"
+          if [[ "${hit}" == "true" ]]; then
+            echo "Job '${job_name}' (${job_id}) hit Maven Central 429"
+            central_429=1
+          fi
+        done <<< "${failed_jobs}"
+
+        if [[ "${central_429}" -eq 0 ]]; then
+          echo "No Maven Central 429 annotations found; nothing to rerun"
+          exit 0
+        fi
+
+        echo "Waiting 1 minute and rerun failed jobs"
+        sleep 60
+        gh run rerun "${RUN_ID}" --failed
+        echo "Rerun triggered for failed jobs"
+        echo "::warning::Rerun triggered for failed jobs on run https://github.com/${GH_REPO}/actions/runs/${RUN_ID} (attempt ${run_attempt})"

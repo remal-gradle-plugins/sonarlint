@@ -83,6 +83,9 @@ jobs:
         submodules: recursive
         fetch-depth: 1
 
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
+
     - name: Cancel on newer run
       uses: ./.github/actions/cancel-on-newer-run
 
@@ -225,6 +228,9 @@ jobs:
         submodules: recursive
         fetch-depth: 1
 
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
+
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version
 
@@ -302,6 +308,9 @@ jobs:
         token: ${{steps.get-token.outputs.token}}
         submodules: recursive
         fetch-depth: 1
+
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
 
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version
@@ -432,6 +441,9 @@ jobs:
         submodules: recursive
         fetch-depth: 1
 
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
+
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version
 
@@ -515,6 +527,9 @@ jobs:
       with:
         submodules: recursive
         fetch-depth: 1
+
+    - name: Add problem matcher for Maven Central 429
+      run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
 
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version

@@ -1,0 +1,16 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "maven-central-429",
+      "pattern": [
+        {
+          "regexp": "Could not GET '(https://repo\\.maven\\.apache\\.org)",
+          "message": 1
+        },
+        {
+          "regexp": "Received status code 429 from server"
+        }
+      ]
+    }
+  ]
+}
