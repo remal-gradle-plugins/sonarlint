@@ -21,46 +21,52 @@ jobs:
     if: ${{github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'}}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      GH_REPO: ${{github.repository}}
-      GH_TOKEN: ${{github.token}}
-      RUN_ID: ${{github.event.workflow_run.id || inputs.run_id}}
     steps:
     - name: Rerun jobs that hit Maven Central 429
-      run: |
-        run_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}" --jq '.run_attempt')"
-        echo "Inspecting run https://github.com/${GH_REPO}/actions/runs/${RUN_ID}"
-        echo "Current run attempt: ${run_attempt}"
-        if [[ "${run_attempt}" -ge 3 ]]; then
-          echo "Run is already at attempt ${run_attempt}; stopping automatic reruns"
-          exit 0
-        fi
+      uses: actions/github-script@v9
+      with:
+        retries: 3
+        script: |
+          const {owner, repo} = context.repo
+          const runId = Number(context.payload.workflow_run?.id ?? context.payload.inputs?.run_id)
 
-        failed_jobs="$(gh api --paginate "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" \
-          --jq '.jobs[] | select(.conclusion == "failure") | [.id, .name, (.check_run_url | split("/") | last)] | @tsv')"
+          core.info(`Inspecting run https://github.com/${owner}/${repo}/actions/runs/${runId}`)
+          const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: runId})
+          const runAttempt = run.run_attempt
+          core.info(`Current run attempt: ${runAttempt}`)
+          if (runAttempt >= 3) {
+            core.info(`Run is already at attempt ${runAttempt}; stopping automatic reruns`)
+            return
+          }
 
-        if [[ -z "${failed_jobs}" ]]; then
-          echo "No failed jobs found; nothing to rerun"
-          exit 0
-        fi
+          const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+            owner, repo, run_id: runId, filter: 'latest', per_page: 100,
+          })
+          const failedJobs = jobs.filter(job => job.conclusion === 'failure')
+          if (failedJobs.length === 0) {
+            core.info('No failed jobs found; nothing to rerun')
+            return
+          }
 
-        central_429=0
-        while IFS=$'\t' read -r job_id job_name check_run_id; do
-          hit="$(gh api --paginate "repos/${GH_REPO}/check-runs/${check_run_id}/annotations?per_page=100" \
-            --jq '[.[] | select(.annotation_level == "failure" and .message == "https://repo.maven.apache.org")] | any')"
-          if [[ "${hit}" == "true" ]]; then
-            echo "Job '${job_name}' (${job_id}) hit Maven Central 429"
-            central_429=1
-          fi
-        done <<< "${failed_jobs}"
+          let central429 = false
+          for (const job of failedJobs) {
+            const checkRunId = Number(job.check_run_url.split('/').pop())
+            const annotations = await github.paginate(github.rest.checks.listAnnotations, {
+              owner, repo, check_run_id: checkRunId, per_page: 100,
+            })
+            const hit = annotations.some(a =>
+              a.annotation_level === 'failure' && a.message === 'https://repo.maven.apache.org')
+            if (hit) {
+              core.info(`Job '${job.name}' (${job.id}) hit Maven Central 429`)
+              central429 = true
+            }
+          }
+          if (!central429) {
+            core.info('No Maven Central 429 annotations found; nothing to rerun')
+            return
+          }
 
-        if [[ "${central_429}" -eq 0 ]]; then
-          echo "No Maven Central 429 annotations found; nothing to rerun"
-          exit 0
-        fi
-
-        echo "Waiting 1 minute and rerun failed jobs"
-        sleep 60
-        gh run rerun "${RUN_ID}" --failed
-        echo "Rerun triggered for failed jobs"
-        echo "::warning::Rerun triggered for failed jobs on run https://github.com/${GH_REPO}/actions/runs/${RUN_ID} (attempt ${run_attempt})"
+          core.info('Waiting 1 minute and rerun failed jobs')
+          await new Promise(resolve => setTimeout(resolve, 60_000))
+          await github.rest.actions.reRunWorkflowFailedJobs({owner, repo, run_id: runId})
+          core.warning(`Rerun triggered for failed jobs on run https://github.com/${owner}/${repo}/actions/runs/${runId} (attempt ${runAttempt})`)
