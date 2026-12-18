@@ -73,6 +73,10 @@ MapProperty<String, String> embeddedNodeJsPlatforms = rootProject.ext.embeddedNo
 
         Map<String, String> platformNamesToClassifier = platformNames.collectEntries { [it, it.toLowerCase().replace('_', '-')] }
 
+        // CI routes Central traffic through a local mirror (Kagami); these HEADs must use it too.
+        Provider<String> mavenCentralBaseUrl = providers.environmentVariable('MAVEN_CENTRAL_MIRROR_URL')
+            .orElse('https://repo.maven.apache.org/maven2')
+
         platformNamesToClassifier.forEach { platformName, classifier ->
             File cacheFile = project.layout.buildDirectory.file("checked-embedded-nodejs-platforms/${javascriptPluginDependencyInfo.get().version}/$classifier").get().asFile
             if (cacheFile.exists()) {
@@ -80,7 +84,8 @@ MapProperty<String, String> embeddedNodeJsPlatforms = rootProject.ext.embeddedNo
             }
 
             String urlToTest = String.format(
-                'https://repo1.maven.org/maven2/%1$s/%2$s/%3$s/%2$s-%3$s-%4$s.jar',
+                '%1$s/%2$s/%3$s/%4$s/%3$s-%4$s-%5$s.jar',
+                mavenCentralBaseUrl.get(),
                 javascriptPluginDependencyInfo.get().group.replace('.', '/'),
                 javascriptPluginDependencyInfo.get().name,
                 javascriptPluginDependencyInfo.get().version,
