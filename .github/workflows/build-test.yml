@@ -140,6 +140,8 @@ jobs:
       if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
       run: |
         docker run --detach --publish 8080:8080 \
+          --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
+          --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
           --env "kagami.storage.type=s3" \
           --env "kagami.storage.s3.bucket=remal-maven-central-mirror" \
           --env "spring.cloud.aws.region.static=us-east-va" \
@@ -147,8 +149,9 @@ jobs:
           --env "spring.cloud.aws.s3.path-style-access-enabled=true" \
           --env "spring.cloud.aws.credentials.access-key=${MAVEN_CENTRAL_MIRROR_ACCESS}" \
           --env "spring.cloud.aws.credentials.secret-key=${MAVEN_CENTRAL_MIRROR_SECRET}" \
-          --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
-          --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
+          --env "kagami.upstream.failure-threshold=2147483647" \
+          --env "logging.level.am.ik.kagami.repository=DEBUG" \
+          --env "management.otlp.metrics.export.enabled=false" \
           ghcr.io/making/kagami:jvm
         curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
           "http://127.0.0.1:8080/actuator/health" > /dev/null

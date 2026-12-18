@@ -34,6 +34,8 @@ jobs:
         ports:
         - 8080:8080
         env:
+          kagami.repositories.central.url: https://repo.maven.apache.org/maven2
+          kagami.repositories.gradle-plugins.url: https://plugins.gradle.org/m2
           kagami.storage.type: s3
           kagami.storage.s3.bucket: remal-maven-central-mirror
           spring.cloud.aws.region.static: us-east-va
@@ -41,8 +43,9 @@ jobs:
           spring.cloud.aws.s3.path-style-access-enabled: 'true'
           spring.cloud.aws.credentials.access-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
           spring.cloud.aws.credentials.secret-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_SECRET}}
-          kagami.repositories.central.url: https://repo.maven.apache.org/maven2
-          kagami.repositories.gradle-plugins.url: https://plugins.gradle.org/m2
+          kagami.upstream.failure-threshold: '2147483647' # effectively disables the circuit breaker: never opens
+          logging.level.am.ik.kagami.repository: DEBUG
+          management.otlp.metrics.export.enabled: 'false'
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
