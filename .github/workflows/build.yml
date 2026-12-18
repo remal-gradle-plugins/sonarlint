@@ -47,6 +47,7 @@ env:
   GRADLE_OPTS: >-
     -Dorg.gradle.console.interactive=false
     -Dorg.gradle.caching=true
+    -Dorg.gradle.mirror.maven.settings=true
 
 jobs:
   build:
@@ -69,6 +70,22 @@ jobs:
     env:
       BUILD_CACHE_ACCESS_KEY_ID: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_ACCESS}}
       BUILD_CACHE_SECRET_KEY: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_SECRET}}
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami: &kagami-service
+        image: ghcr.io/making/kagami:jvm
+        ports:
+        - 8080:8080
+        env:
+          kagami.storage.type: s3
+          kagami.storage.s3.bucket: remal-maven-central-mirror
+          spring.cloud.aws.region.static: us-east-va
+          spring.cloud.aws.s3.endpoint: https://s3.us-east-va.io.cloud.ovh.us
+          spring.cloud.aws.s3.path-style-access-enabled: 'true'
+          spring.cloud.aws.credentials.access-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+          spring.cloud.aws.credentials.secret-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_SECRET}}
+          kagami.repositories.central.url: https://repo.maven.apache.org/maven2
+          kagami.repositories.gradle-plugins.url: https://plugins.gradle.org/m2
     steps:
     - name: Fail if fail-build label is present
       if: ${{github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'fail-build')}}
@@ -107,6 +124,12 @@ jobs:
       run: |
         mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
         cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
+
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Download dependencies
       run: |
@@ -158,6 +181,7 @@ jobs:
               || name.startsWith('GRADLE_BUILD_ACTION_')
               || name.startsWith('DEVELOCITY_INJECTION_')
               || name.startsWith('BUILD_CACHE_')
+              || name.startsWith('MAVEN_CENTRAL_MIRROR_')
               || name === 'GRADLE_ACTION_ID'
               || name === 'GRADLE_USER_HOME'
               || name === 'MAVEN_ARGS'
@@ -221,6 +245,9 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami: *kagami-service
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -249,6 +276,12 @@ jobs:
 
     - name: Download and extract workspace
       uses: ./.github/actions/download-extract-workspace
+
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Download all exec files
       id: download-exec-files
@@ -294,6 +327,9 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami: *kagami-service
     steps:
     - name: Get GitHub Token
       id: get-token
@@ -329,6 +365,12 @@ jobs:
         add-job-summary: never
     - name: Download and extract workspace
       uses: ./.github/actions/download-extract-workspace
+
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Read min supported Java version
       id: min-java-version
@@ -427,6 +469,9 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami: *kagami-service
     steps:
     - name: Get GitHub Token
       id: get-token
@@ -461,6 +506,12 @@ jobs:
         add-job-summary: never
     - name: Download and extract workspace
       uses: ./.github/actions/download-extract-workspace
+
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Authenticate to Google Cloud
       uses: google-github-actions/auth@v3
@@ -514,6 +565,9 @@ jobs:
     env:
       DISABLE_COMPILATION: 'true'
       DISABLE_VERIFICATION: 'true'
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami: *kagami-service
     steps:
     - name: Get GitHub Token
       id: get-token
@@ -549,6 +603,12 @@ jobs:
 
     - name: Download and extract workspace
       uses: ./.github/actions/download-extract-workspace
+
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Authenticate to Google Cloud
       uses: google-github-actions/auth@v3

@@ -22,12 +22,30 @@ env:
   GRADLE_OPTS: >-
     -Dorg.gradle.console.interactive=false
     -Dorg.gradle.caching=false
+    -Dorg.gradle.mirror.maven.settings=true
 
 jobs:
   codeql-analysis:
     name: CodeQL Analysis
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+    services:
+      kagami:
+        image: ghcr.io/making/kagami:jvm
+        ports:
+        - 8080:8080
+        env:
+          kagami.storage.type: s3
+          kagami.storage.s3.bucket: remal-maven-central-mirror
+          spring.cloud.aws.region.static: us-east-va
+          spring.cloud.aws.s3.endpoint: https://s3.us-east-va.io.cloud.ovh.us
+          spring.cloud.aws.s3.path-style-access-enabled: 'true'
+          spring.cloud.aws.credentials.access-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+          spring.cloud.aws.credentials.secret-key: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_SECRET}}
+          kagami.repositories.central.url: https://repo.maven.apache.org/maven2
+          kagami.repositories.gradle-plugins.url: https://plugins.gradle.org/m2
     steps:
     - name: Setup Java ${{env.DEFAULT_JAVA_VERSION}}
       uses: actions/setup-java@v6
@@ -51,12 +69,16 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v6
       with:
-        validate-wrappers: false
         add-job-summary: never
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
       with:
         languages: java
+    - name: Configure Maven Central mirror
+      if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
     - name: Compile
       run: |
         ./gradlew allClasses
