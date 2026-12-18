@@ -56,6 +56,8 @@ jobs:
       GITHUB_ACTIONS_JOB_TOTAL: ${{inputs.strategy-job-total}}
       BUILD_CACHE_ACCESS_KEY_ID: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_ACCESS}}
       BUILD_CACHE_SECRET_KEY: ${{secrets.OVH_US_GRADLE_BUILD_CACHE_SECRET}}
+      MAVEN_CENTRAL_MIRROR_ACCESS: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS}}
+      MAVEN_CENTRAL_MIRROR_SECRET: ${{secrets.OVH_US_MAVEN_CENTRAL_MIRROR_SECRET}}
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -129,6 +131,33 @@ jobs:
       run: |
         mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
         cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
+
+    # Linux only: Windows runners ship a Docker CLI without a running daemon (and no
+    # Linux-container backend), and Apple Silicon macOS runners lack the nested
+    # virtualization colima needs. On other OSes the mirror steps skip and Gradle
+    # fetches from upstreams directly.
+    - name: Start Maven Central mirror
+      if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        docker run --detach --publish 8080:8080 \
+          --env "kagami.storage.type=s3" \
+          --env "kagami.storage.s3.bucket=remal-maven-central-mirror" \
+          --env "spring.cloud.aws.region.static=us-east-va" \
+          --env "spring.cloud.aws.s3.endpoint=https://s3.us-east-va.io.cloud.ovh.us" \
+          --env "spring.cloud.aws.s3.path-style-access-enabled=true" \
+          --env "spring.cloud.aws.credentials.access-key=${MAVEN_CENTRAL_MIRROR_ACCESS}" \
+          --env "spring.cloud.aws.credentials.secret-key=${MAVEN_CENTRAL_MIRROR_SECRET}" \
+          --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
+          --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
+          ghcr.io/making/kagami:jvm
+        curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
+          "http://127.0.0.1:8080/actuator/health" > /dev/null
+
+    - name: Configure Maven Central mirror
+      if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      run: |
+        mkdir -p "${HOME}/.m2"
+        cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
 
     - name: Restore Gradle build cache
       id: restore-gradle-build-cache

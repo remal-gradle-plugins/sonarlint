@@ -13,7 +13,7 @@ on:
 permissions: { }
 
 jobs:
-  update-build-cache-credentials:
+  update-build-secrets:
     if: ${{github.repository_owner == 'remal-gradle-plugins'}}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -33,21 +33,27 @@ jobs:
         workload_identity_provider: projects/203220814345/locations/global/workloadIdentityPools/github-pool/providers/allowed-owners
         service_account: secrets-reader@remal-secrets.iam.gserviceaccount.com
 
-    - name: Retrieve build cache credentials
+    - name: Retrieve build secrets
       id: retrieve-secrets
       uses: google-github-actions/get-secretmanager-secrets@v3
       with:
         export_to_environment: false
         secrets: |-
-          access:remal-secrets/ovh-us-gradle-build-cache-access
-          secret:remal-secrets/ovh-us-gradle-build-cache-secret
+          build-cache-access:remal-secrets/ovh-us-gradle-build-cache-access
+          build-cache-secret:remal-secrets/ovh-us-gradle-build-cache-secret
+          maven-central-mirror-access:remal-secrets/ovh-us-maven-central-mirror-access
+          maven-central-mirror-secret:remal-secrets/ovh-us-maven-central-mirror-secret
 
     - name: Update repository secrets
       env:
         GH_TOKEN: ${{steps.get-token.outputs.token}}
         GH_REPO: ${{github.repository}}
-        BUILD_CACHE_ACCESS: ${{steps.retrieve-secrets.outputs.access}}
-        BUILD_CACHE_SECRET: ${{steps.retrieve-secrets.outputs.secret}}
+        BUILD_CACHE_ACCESS: ${{steps.retrieve-secrets.outputs.build-cache-access}}
+        BUILD_CACHE_SECRET: ${{steps.retrieve-secrets.outputs.build-cache-secret}}
+        MAVEN_CENTRAL_MIRROR_ACCESS: ${{steps.retrieve-secrets.outputs.maven-central-mirror-access}}
+        MAVEN_CENTRAL_MIRROR_SECRET: ${{steps.retrieve-secrets.outputs.maven-central-mirror-secret}}
       run: |
         printf '%s' "${BUILD_CACHE_ACCESS}" | gh secret set OVH_US_GRADLE_BUILD_CACHE_ACCESS
         printf '%s' "${BUILD_CACHE_SECRET}" | gh secret set OVH_US_GRADLE_BUILD_CACHE_SECRET
+        printf '%s' "${MAVEN_CENTRAL_MIRROR_ACCESS}" | gh secret set OVH_US_MAVEN_CENTRAL_MIRROR_ACCESS
+        printf '%s' "${MAVEN_CENTRAL_MIRROR_SECRET}" | gh secret set OVH_US_MAVEN_CENTRAL_MIRROR_SECRET
