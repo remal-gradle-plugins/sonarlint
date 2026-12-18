@@ -100,6 +100,7 @@ jobs:
         releaseFrequencyForMiscPullRequests: ${{inputs.forceRelease == 'true' && '0 seconds' || '4 months'}}
         actionPathsAllowedToFail: |
           .github/workflows/automatic-release.yml
+          .github/workflows/build-housekeeping.yml
           .github/workflows/bump-repository-activity.yml
           .github/workflows/check-action-secrets.yml
           .github/workflows/codeowners-validator.yml
@@ -107,4 +108,5 @@ jobs:
           .github/workflows/codespell.yml
           .github/workflows/rebase-dependabot-pull-requests.yml
           .github/workflows/release-drafter.yml
+          .github/workflows/rerun-maven-central-429.yml
           .github/workflows/sync-with-template.yml

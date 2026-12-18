@@ -9,6 +9,7 @@ pull_request_rules:
 - name: Auto merge dependency updates
   conditions:
   - 'author~=^(dependabot(-preview)?|renovate)\[bot\]$'
+  - '-label=no-automerge'
   - '-files~=^(\.github/|\.gitlab/)?renovate\.json5?$'
   - '-files~=^\.renovaterc(\.json5?)?$'
   - '-conflict'
@@ -31,6 +32,7 @@ pull_request_rules:
   conditions:
   - 'author~=^(remal|repository-token-issuer\[bot\])$'
   - 'label=sync-with-template'
+  - '-label=no-automerge'
   - '-conflict'
   - '-closed'
   - '-merged'
