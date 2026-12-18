@@ -130,6 +130,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Download dependencies
       run: |
@@ -282,6 +283,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Download all exec files
       id: download-exec-files
@@ -371,6 +373,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Read min supported Java version
       id: min-java-version
@@ -512,6 +515,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Authenticate to Google Cloud
       uses: google-github-actions/auth@v3
@@ -609,6 +613,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Authenticate to Google Cloud
       uses: google-github-actions/auth@v3
