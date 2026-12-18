@@ -64,6 +64,7 @@ jobs:
       run: |
         mkdir -p "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
 
     - name: Generate and submit dependency graph
       uses: gradle/actions/dependency-submission@v6
