@@ -63,13 +63,9 @@ jobs:
       uses: actions/checkout@v7
       with:
         submodules: recursive
-        fetch-depth: 1
 
     - name: Add problem matcher for Maven Central 429
       run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
-
-    - name: Cancel on newer run
-      uses: ./.github/actions/cancel-on-newer-run
 
     - name: Create matrix info
       id: matrix-info
@@ -111,77 +107,89 @@ jobs:
           setEnvVar('DISABLE_COMPILATION', 'true')
           setEnvVar('DISABLE_VERIFICATION_EXCEPT_TESTS', 'true')
 
-    - name: Setup Java ${{env.CURRENT_JAVA_VERSION != env.DEFAULT_JAVA_VERSION && format('{0} and {1}', env.DEFAULT_JAVA_VERSION, env.CURRENT_JAVA_VERSION) || env.DEFAULT_JAVA_VERSION}}
-      uses: actions/setup-java@v6
-      with:
-        java-version: |
-          ${{env.CURRENT_JAVA_VERSION != env.DEFAULT_JAVA_VERSION && env.CURRENT_JAVA_VERSION || ''}}
-          ${{env.DEFAULT_JAVA_VERSION}}
-        distribution: temurin
+    - parallel:
+      - name: Cancel on newer run
+        uses: ./.github/actions/cancel-on-newer-run
 
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v6
-      with:
-        validate-wrappers: false
-        workflow-job-context: ${{inputs.job-matrix-json}}
-        cache-read-only: ${{inputs.os == 'ubuntu' || github.ref != 'refs/heads/main'}}
-        add-job-summary: never
+      - name: Setup Java ${{env.CURRENT_JAVA_VERSION != env.DEFAULT_JAVA_VERSION && format('{0} and {1}', env.DEFAULT_JAVA_VERSION, env.CURRENT_JAVA_VERSION) || env.DEFAULT_JAVA_VERSION}}
+        uses: actions/setup-java@v6
+        with:
+          java-version: |
+            ${{env.CURRENT_JAVA_VERSION != env.DEFAULT_JAVA_VERSION && env.CURRENT_JAVA_VERSION || ''}}
+            ${{env.DEFAULT_JAVA_VERSION}}
+          distribution: temurin
+
+    - parallel:
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: false
+          workflow-job-context: ${{inputs.job-matrix-json}}
+          cache-read-only: ${{inputs.os == 'ubuntu' || github.ref != 'refs/heads/main'}}
+          add-job-summary: never
+
+      # Linux only: Windows runners ship a Docker CLI without a running daemon (and no
+      # Linux-container backend), and Apple Silicon macOS runners lack the nested
+      # virtualization colima needs. On other OSes the mirror steps skip and Gradle
+      # fetches from upstreams directly.
+      - name: Start Maven Central mirror
+        if: ${{runner.os == 'Linux' && env.MAVEN_CENTRAL_MIRROR_ACCESS != '' && env.MAVEN_CENTRAL_MIRROR_SECRET != ''}}
+        run: |
+          image="ghcr.io/making/kagami:jvm"
+          start=${SECONDS}
+          for attempt in 1 2; do
+            if docker pull "${image}"; then
+              break
+            fi
+            echo "::warning::Attempt ${attempt} to pull ${image} failed, retrying in 15s"
+            sleep 15
+          done
+          echo "Docker pull took $((SECONDS - start))s"
+          start=${SECONDS}
+          # failure-threshold=2147483647 effectively disables the circuit breaker: never opens
+          docker run --detach --publish 8080:8080 \
+            --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
+            --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
+            --env "kagami.storage.type=s3" \
+            --env "kagami.storage.s3.bucket=remal-maven-central-mirror" \
+            --env "spring.cloud.aws.region.static=us-east-va" \
+            --env "spring.cloud.aws.s3.endpoint=https://s3.us-east-va.io.cloud.ovh.us" \
+            --env "spring.cloud.aws.s3.path-style-access-enabled=true" \
+            --env "spring.cloud.aws.credentials.access-key=${MAVEN_CENTRAL_MIRROR_ACCESS}" \
+            --env "spring.cloud.aws.credentials.secret-key=${MAVEN_CENTRAL_MIRROR_SECRET}" \
+            --env "kagami.upstream.failure-threshold=2147483647" \
+            --env "logging.level.am.ik.kagami.repository=DEBUG" \
+            --env "management.otlp.metrics.export.enabled=false" \
+            "${image}"
+          echo "Docker run took $((SECONDS - start))s"
+          start=${SECONDS}
+          curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
+            "http://127.0.0.1:8080/actuator/health" > /dev/null
+          echo "Healthcheck took $((SECONDS - start))s"
+
+      - name: Download and extract workspace
+        uses: ./.github/actions/download-extract-workspace
 
     - name: Install remote build cache init script
       run: |
-        mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
+        mkdir --parents "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
         cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
 
-    # Linux only: Windows runners ship a Docker CLI without a running daemon (and no
-    # Linux-container backend), and Apple Silicon macOS runners lack the nested
-    # virtualization colima needs. On other OSes the mirror steps skip and Gradle
-    # fetches from upstreams directly.
-    - name: Start Maven Central mirror
-      if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
-      run: |
-        image="ghcr.io/making/kagami:jvm"
-        for attempt in 1 2; do
-          if docker pull "${image}"; then
-            break
-          fi
-          echo "::warning::Attempt ${attempt} to pull ${image} failed, retrying in 15s"
-          sleep 15
-        done
-        docker run --detach --publish 8080:8080 \
-          --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
-          --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
-          --env "kagami.storage.type=s3" \
-          --env "kagami.storage.s3.bucket=remal-maven-central-mirror" \
-          --env "spring.cloud.aws.region.static=us-east-va" \
-          --env "spring.cloud.aws.s3.endpoint=https://s3.us-east-va.io.cloud.ovh.us" \
-          --env "spring.cloud.aws.s3.path-style-access-enabled=true" \
-          --env "spring.cloud.aws.credentials.access-key=${MAVEN_CENTRAL_MIRROR_ACCESS}" \
-          --env "spring.cloud.aws.credentials.secret-key=${MAVEN_CENTRAL_MIRROR_SECRET}" \
-          --env "kagami.upstream.failure-threshold=2147483647" \
-          --env "logging.level.am.ik.kagami.repository=DEBUG" \
-          --env "management.otlp.metrics.export.enabled=false" \
-          "${image}"
-        curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
-          "http://127.0.0.1:8080/actuator/health" > /dev/null
-
     - name: Configure Maven Central mirror
-      if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
+      if: ${{runner.os == 'Linux' && env.MAVEN_CENTRAL_MIRROR_ACCESS != '' && env.MAVEN_CENTRAL_MIRROR_SECRET != ''}}
       run: |
-        mkdir -p "${HOME}/.m2"
+        mkdir --parents "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
-        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee --append "${GITHUB_ENV}"
 
     - name: Restore Gradle build cache
       id: restore-gradle-build-cache
       uses: actions/cache/restore@v6
       with:
-        path: ~/.gradle/caches/build-cache-*
+        path: ${{env.GRADLE_USER_HOME || '~/.gradle'}}/caches/build-cache-*
         key: gradle-build-cache-${{inputs.os}}-${{steps.matrix-info.outputs.token}}-${{github.sha}}
         restore-keys: |
           gradle-build-cache-${{inputs.os}}-${{steps.matrix-info.outputs.token}}-
-
-    - name: Download and extract workspace
-      uses: ./.github/actions/download-extract-workspace
 
     - name: Execute tests
       run: |
@@ -194,22 +202,23 @@ jobs:
         archive-name: workspace-test-${{inputs.os}}-${{steps.matrix-info.outputs.token}}
         artifact-name: workspace-test-${{inputs.os}}-${{steps.matrix-info.outputs.token}}
 
-    - name: Upload Jacoco exec files
-      uses: actions/upload-artifact@v7
-      with:
-        name: jacoco-matrix-exec-files-${{inputs.os}}-${{steps.matrix-info.outputs.token}}
-        path: '**/build/jacoco/*.exec'
-        include-hidden-files: true
-        if-no-files-found: warn
-        retention-days: 90
+    - parallel:
+      - name: Upload Jacoco exec files
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-matrix-exec-files-${{inputs.os}}-${{steps.matrix-info.outputs.token}}
+          path: '**/build/jacoco/*.exec'
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 90
 
-    - name: Save Gradle build cache
-      if: >-
-        ${{
-          github.ref == 'refs/heads/main'
-          && steps.restore-gradle-build-cache.outputs.cache-hit != 'true'
-        }}
-      uses: actions/cache/save@v6
-      with:
-        path: ~/.gradle/caches/build-cache-*
-        key: gradle-build-cache-${{inputs.os}}-${{steps.matrix-info.outputs.token}}-${{github.sha}}
+      - name: Save Gradle build cache
+        if: >-
+          ${{
+            github.ref == 'refs/heads/main'
+            && steps.restore-gradle-build-cache.outputs.cache-hit != 'true'
+          }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{env.GRADLE_USER_HOME || '~/.gradle'}}/caches/build-cache-*
+          key: gradle-build-cache-${{inputs.os}}-${{steps.matrix-info.outputs.token}}-${{github.sha}}

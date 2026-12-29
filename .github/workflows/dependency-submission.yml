@@ -51,7 +51,6 @@ jobs:
       uses: actions/checkout@v7
       with:
         submodules: recursive
-        fetch-depth: 1
 
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version
@@ -65,9 +64,9 @@ jobs:
     - name: Configure Maven Central mirror
       if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
       run: |
-        mkdir -p "${HOME}/.m2"
+        mkdir --parents "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
-        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee --append "${GITHUB_ENV}"
 
     - name: Generate and submit dependency graph
       uses: gradle/actions/dependency-submission@v6

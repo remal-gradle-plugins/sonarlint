@@ -65,22 +65,23 @@ jobs:
         submodules: recursive
         fetch-depth: 1
 
-    - name: Cancel on newer run
-      uses: ./.github/actions/cancel-on-newer-run
+    - parallel:
+      - name: Cancel on newer run
+        uses: ./.github/actions/cancel-on-newer-run
 
-    - name: Read min supported Java version
-      id: min-java-version
-      uses: remal-github-actions/read-property@v1
-      with:
-        file: gradle.properties
-        property: 'java-runtime.min-version'
+      - name: Read min supported Java version
+        id: min-java-version
+        uses: remal-github-actions/read-property@v1
+        with:
+          file: gradle.properties
+          property: 'java-runtime.min-version'
 
-    - name: Read min supported Gradle version
-      id: min-gradle-version
-      uses: remal-github-actions/read-property@v1
-      with:
-        file: gradle.properties
-        property: 'gradle-api.min-version'
+      - name: Read min supported Gradle version
+        id: min-gradle-version
+        uses: remal-github-actions/read-property@v1
+        with:
+          file: gradle.properties
+          property: 'gradle-api.min-version'
 
     - name: Retrieve matrix versions for testing
       id: matrix-versions
@@ -129,7 +130,7 @@ jobs:
           max_parallel=1
         fi
         echo "Max parallelism: ${max_parallel}"
-        echo "value=${max_parallel}" | tee -a "${GITHUB_OUTPUT}"
+        echo "value=${max_parallel}" | tee --append "${GITHUB_OUTPUT}"
 
   tests:
     needs:

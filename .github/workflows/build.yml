@@ -106,17 +106,22 @@ jobs:
     - name: Add problem matcher for Maven Central 429
       run: echo "::add-matcher::.github/problem-matchers/maven-central-429.json"
 
-    - name: Cancel on newer run
-      uses: ./.github/actions/cancel-on-newer-run
-
     - name: Set DEFAULT_JAVA_VERSION
       uses: ./.github/actions/set-default-java-version
 
-    - name: Setup Java ${{env.DEFAULT_JAVA_VERSION}}
-      uses: actions/setup-java@v6
-      with:
-        java-version: ${{env.DEFAULT_JAVA_VERSION}}
-        distribution: temurin
+    - parallel:
+      - name: Cancel on newer run
+        uses: ./.github/actions/cancel-on-newer-run
+
+      - name: Retrieve repository info
+        id: repository-info
+        uses: remal-github-actions/retrieve-repository-info@v1
+
+      - name: Setup Java ${{env.DEFAULT_JAVA_VERSION}}
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{env.DEFAULT_JAVA_VERSION}}
+          distribution: temurin
 
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v6
@@ -125,28 +130,20 @@ jobs:
 
     - name: Install remote build cache init script
       run: |
-        mkdir -p "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
+        mkdir --parents "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d"
         cp .github/gradle/remote-build-cache.init.gradle "${GRADLE_USER_HOME:-${HOME}/.gradle}/init.d/"
 
     - name: Configure Maven Central mirror
       if: ${{env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
       run: |
-        mkdir -p "${HOME}/.m2"
+        mkdir --parents "${HOME}/.m2"
         cp .github/maven/mirror-settings.xml "${HOME}/.m2/settings.xml"
-        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee -a "${GITHUB_ENV}"
+        echo "MAVEN_CENTRAL_MIRROR_URL=http://127.0.0.1:8080/artifacts/central" | tee --append "${GITHUB_ENV}"
 
-    - name: Download dependencies
+    - name: Download dependencies and compile classes
       run: |
-        ./gradlew-retry-connection-timeouts downloadDependencies
-
-    - name: Retrieve repository info
-      id: repository-info
-      uses: remal-github-actions/retrieve-repository-info@v1
-
-    - name: Compile classes
-      run: |
-        ./gradlew-retry-connection-timeouts allClasses
-        echo "DISABLE_COMPILATION=true" | tee -a "${GITHUB_ENV}"
+        ./gradlew-retry-connection-timeouts downloadDependencies allClasses
+        echo "DISABLE_COMPILATION=true" | tee --append "${GITHUB_ENV}"
 
     - name: Build without tests
       run: |
@@ -156,19 +153,15 @@ jobs:
       id: publish-flags
       run: |
         if [[ -f "build/publish-gradle-plugin.flag" ]]; then
-          echo "isGradlePlugin=true" | tee -a "${GITHUB_OUTPUT}"
+          echo "isGradlePlugin=true" | tee --append "${GITHUB_OUTPUT}"
         else
-          echo "isGradlePlugin=false" | tee -a "${GITHUB_OUTPUT}"
+          echo "isGradlePlugin=false" | tee --append "${GITHUB_OUTPUT}"
         fi
         if [[ -f "build/publish-maven-central.flag" ]]; then
-          echo "isMavenCentral=true" | tee -a "${GITHUB_OUTPUT}"
+          echo "isMavenCentral=true" | tee --append "${GITHUB_OUTPUT}"
         else
-          echo "isMavenCentral=false" | tee -a "${GITHUB_OUTPUT}"
+          echo "isMavenCentral=false" | tee --append "${GITHUB_OUTPUT}"
         fi
-
-    - name: Archive and upload workspace
-      if: ${{!cancelled() && steps.checkout.outcome == 'success'}}
-      uses: ./.github/actions/archive-upload-workspace
 
     - name: Prepare environment variables for cross-versions-tests
       id: prepare-env-for-cross-versions-tests
@@ -195,6 +188,10 @@ jobs:
           }
           core.info(JSON.stringify(envObj, null, '  '))
           core.setOutput('env-json', JSON.stringify(envObj))
+
+    - name: Archive and upload workspace
+      if: ${{!cancelled() && steps.checkout.outcome == 'success'}}
+      uses: ./.github/actions/archive-upload-workspace
 
 
   cross-versions-tests:
