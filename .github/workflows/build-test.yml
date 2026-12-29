@@ -139,6 +139,14 @@ jobs:
     - name: Start Maven Central mirror
       if: ${{inputs.os == 'ubuntu' && env.MAVEN_CENTRAL_MIRROR_ACCESS != ''}}
       run: |
+        image="ghcr.io/making/kagami:jvm"
+        for attempt in 1 2; do
+          if docker pull "${image}"; then
+            break
+          fi
+          echo "::warning::Attempt ${attempt} to pull ${image} failed, retrying in 15s"
+          sleep 15
+        done
         docker run --detach --publish 8080:8080 \
           --env "kagami.repositories.central.url=https://repo.maven.apache.org/maven2" \
           --env "kagami.repositories.gradle-plugins.url=https://plugins.gradle.org/m2" \
@@ -152,7 +160,7 @@ jobs:
           --env "kagami.upstream.failure-threshold=2147483647" \
           --env "logging.level.am.ik.kagami.repository=DEBUG" \
           --env "management.otlp.metrics.export.enabled=false" \
-          ghcr.io/making/kagami:jvm
+          "${image}"
         curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors \
           "http://127.0.0.1:8080/actuator/health" > /dev/null
 
